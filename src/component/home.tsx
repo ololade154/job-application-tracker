@@ -1,11 +1,20 @@
 import { Plus, Trash2 } from "lucide-react";
 import { cardData } from "../data/cardData";
 import JobApplicationsTable from "./table";
+import { useState } from "react";
+import { AddApplicationModal } from "../modal/addApplicationModal";
 
 export const Home = () => {
+  const [openModal, setOpenModal] = useState(false);
+  const handleOpenModal = () => {
+    return setOpenModal(true);
+  };
+  const handleCloseModal = () => {
+    setOpenModal(false);
+  };
   return (
     <div className="py-10 px-8 space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col lg:flex-row items-center justify-between">
         <div className=" space-y-1">
           <h1 className="font-semibold text-[26px]">Job Application Tracker</h1>
           <p className="text-[17px] text-gray-400 font-normal">
@@ -17,7 +26,10 @@ export const Home = () => {
             <Trash2 size={16} />
             Delete (0)
           </button>
-          <button className="flex items-center gap-3 bg-black text-white py-1.5 px-3 rounded-md ">
+          <button
+            className="flex items-center gap-3 bg-black text-white py-1.5 px-3 rounded-md "
+            onClick={() => handleOpenModal()}
+          >
             <Plus size={16} />
             Add Application
           </button>
@@ -46,6 +58,7 @@ export const Home = () => {
         })}
       </div>
       <JobApplicationsTable />
+      <AddApplicationModal isOpen={openModal} onClose={handleCloseModal} />
     </div>
   );
 };
