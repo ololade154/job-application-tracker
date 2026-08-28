@@ -18,85 +18,36 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+import { useApplication, type IApplicationProps } from "../context";
+import { AddApplicationModal } from "../modal/addApplicationModal";
 
-// ---------- Types ----------
+type Status =
+  | "Applied"
+  | "Interview Scheduled"
+  | "Interviewed"
+  | "Offer"
+  | "Rejected"
+  | "Withdrawn";
 
-type Status = "Interview Scheduled" | "Applied" | "Rejected" | "Offer";
 type Priority = "High" | "Medium" | "Low";
 
-interface JobApplication {
-  id: string;
-  company: string;
-  position: string;
-  category: string;
+// Table-facing view of IApplicationProps with narrowed status/priority
+// for style-map lookups.
+type JobApplication = IApplicationProps & {
   status: Status;
   priority: Priority;
-  appliedDate: string; // ISO date
-  interviewDate: string | null; // ISO date or null
-  location: string;
-  salary: string;
-}
-
-// ---------- Sample data (swap for your real data source) ----------
-
-const data: JobApplication[] = [
-  {
-    id: "1",
-    company: "shokemi",
-    position: "senior frontend developer",
-    category: "Technology",
-    status: "Interview Scheduled",
-    priority: "High",
-    appliedDate: "2026-08-27",
-    interviewDate: null,
-    location: "lagos, nigeria",
-    salary: "2000000",
-  },
-  {
-    id: "2",
-    company: "TechCorp Inc.",
-    position: "Senior Frontend Developer",
-    category: "Technology",
-    status: "Interview Scheduled",
-    priority: "High",
-    appliedDate: "2024-01-15",
-    interviewDate: "2024-01-25",
-    location: "San Francisco, CA",
-    salary: "$90,000 - $120,000",
-  },
-  {
-    id: "3",
-    company: "StartupXYZ",
-    position: "Product Manager",
-    category: "Product",
-    status: "Applied",
-    priority: "Medium",
-    appliedDate: "2024-01-18",
-    interviewDate: null,
-    location: "New York, NY",
-    salary: "$100,000 - $130,000",
-  },
-  {
-    id: "4",
-    company: "Global Enterprise",
-    position: "UX Designer",
-    category: "Design",
-    status: "Rejected",
-    priority: "Low",
-    appliedDate: "2024-01-12",
-    interviewDate: null,
-    location: "Remote",
-    salary: "$85,000 - $105,000",
-  },
-];
+};
 
 // ---------- Style maps ----------
+// Keys must match the Select option `value`s in AddApplicationModal exactly.
 
 const statusStyles: Record<Status, string> = {
-  "Interview Scheduled": "bg-amber-50 text-amber-800 border-amber-200",
   Applied: "bg-blue-50 text-blue-700 border-blue-200",
-  Rejected: "bg-rose-50 text-rose-700 border-rose-200",
+  "Interview Scheduled": "bg-amber-50 text-amber-800 border-amber-200",
+  Interviewed: "bg-indigo-50 text-indigo-700 border-indigo-200",
   Offer: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  Rejected: "bg-rose-50 text-rose-700 border-rose-200",
+  Withdrawn: "bg-gray-50 text-gray-600 border-gray-200",
 };
 
 const priorityStyles: Record<Priority, string> = {
@@ -106,10 +57,12 @@ const priorityStyles: Record<Priority, string> = {
 };
 
 const statuses: Status[] = [
-  "Interview Scheduled",
   "Applied",
-  "Rejected",
+  "Interview Scheduled",
+  "Interviewed",
   "Offer",
+  "Rejected",
+  "Withdrawn",
 ];
 const priorities: Priority[] = ["High", "Medium", "Low"];
 
@@ -195,7 +148,7 @@ const RowActionsMenu = ({ onEdit, onDelete }: RowActionsMenuProps) => {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-20 mt-1 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
+          className="absolute right-0 bottom-full z-20 mb-1 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
         >
           <button
             type="button"
@@ -231,127 +184,135 @@ const RowActionsMenu = ({ onEdit, onDelete }: RowActionsMenuProps) => {
 
 const columnHelper = createColumnHelper<JobApplication>();
 
-const columns = [
-  columnHelper.accessor((row) => `${row.company} ${row.position}`, {
-    id: "companyPosition",
-    header: "Company & Position",
-    cell: ({ row }) => (
-      <div>
-        <div className="font-semibold text-gray-900">
-          {row.original.company}
-        </div>
-        <div className="text-gray-500">{row.original.position}</div>
-      </div>
-    ),
-  }),
-  columnHelper.accessor("category", {
-    header: "Category",
-    cell: (info) => (
-      <span className="inline-flex items-center rounded-full border border-gray-200 px-3 py-1 text-sm text-gray-700">
-        {info.getValue()}
-      </span>
-    ),
-  }),
-  columnHelper.accessor("status", {
-    header: "Status",
-    filterFn: "equals",
-    cell: (info) => (
-      <span
-        className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium ${
-          statusStyles[info.getValue()]
-        }`}
-      >
-        {info.getValue()}
-      </span>
-    ),
-  }),
-  columnHelper.accessor("priority", {
-    header: "Priority",
-    filterFn: "equals",
-    cell: (info) => (
-      <span
-        className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium ${
-          priorityStyles[info.getValue()]
-        }`}
-      >
-        {info.getValue()}
-      </span>
-    ),
-  }),
-  columnHelper.accessor("appliedDate", {
-    header: "Applied",
-    cell: (info) => {
-      const { formatted, relative } = formatApplied(info.getValue());
-      return (
+function buildColumns(
+  deleteApplication: (id: string) => void,
+  openModal: (application: IApplicationProps) => void,
+) {
+  return [
+    columnHelper.accessor((row) => `${row.companyName} ${row.positionTitle}`, {
+      id: "companyPosition",
+      header: "Company & Position",
+      cell: ({ row }) => (
         <div>
-          <div className="text-gray-900">{formatted}</div>
-          <div className="text-sm text-gray-400">{relative}</div>
+          <div className="font-semibold text-gray-900">
+            {row.original.companyName}
+          </div>
+          <div className="text-gray-500">{row.original.positionTitle}</div>
         </div>
-      );
-    },
-  }),
-  columnHelper.accessor("interviewDate", {
-    header: "Interview",
-    cell: (info) => {
-      const value = info.getValue();
-      if (!value) {
-        return <span className="text-gray-400">Not scheduled</span>;
-      }
-      return (
-        <div className="flex items-center gap-1.5 text-gray-900">
-          <Calendar size={15} className="text-gray-400" />
-          {formatInterview(value)}
+      ),
+    }),
+    columnHelper.accessor("jobCategory", {
+      header: "Category",
+      cell: (info) => (
+        <span className="inline-flex items-center rounded-full border border-gray-200 px-3 py-1 text-sm text-gray-700">
+          {info.getValue()}
+        </span>
+      ),
+    }),
+    columnHelper.accessor("status", {
+      header: "Status",
+      filterFn: "equals",
+      cell: (info) => (
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium ${
+            statusStyles[info.getValue()] ?? ""
+          }`}
+        >
+          {info.getValue()}
+        </span>
+      ),
+    }),
+    columnHelper.accessor("priority", {
+      header: "Priority",
+      filterFn: "equals",
+      cell: (info) => (
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium ${
+            priorityStyles[info.getValue()] ?? ""
+          }`}
+        >
+          {info.getValue()}
+        </span>
+      ),
+    }),
+    columnHelper.accessor("applicationDate", {
+      header: "Applied",
+      cell: (info) => {
+        const { formatted, relative } = formatApplied(info.getValue());
+        return (
+          <div>
+            <div className="text-gray-900">{formatted}</div>
+            <div className="text-sm text-gray-400">{relative}</div>
+          </div>
+        );
+      },
+    }),
+    columnHelper.accessor("interviewDate", {
+      header: "Interview",
+      cell: (info) => {
+        const value = info.getValue();
+        if (!value) {
+          return <span className="text-gray-400">Not scheduled</span>;
+        }
+        return (
+          <div className="flex items-center gap-1.5 text-gray-900">
+            <Calendar size={15} className="text-gray-400" />
+            {formatInterview(value)}
+          </div>
+        );
+      },
+    }),
+    columnHelper.display({
+      id: "details",
+      header: "Details",
+      cell: ({ row }) => (
+        <div className="space-y-1 text-sm text-gray-500">
+          <div className="flex items-center gap-1.5">
+            <MapPin size={14} className="text-gray-400" />
+            {row.original.location}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <DollarSign size={14} className="text-gray-400" />
+            {row.original.salaryRange}
+          </div>
         </div>
-      );
-    },
-  }),
-  columnHelper.display({
-    id: "details",
-    header: "Details",
-    cell: ({ row }) => (
-      <div className="space-y-1 text-sm text-gray-500">
-        <div className="flex items-center gap-1.5">
-          <MapPin size={14} className="text-gray-400" />
-          {row.original.location}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <DollarSign size={14} className="text-gray-400" />
-          {row.original.salary}
-        </div>
-      </div>
-    ),
-  }),
-  columnHelper.display({
-    id: "actions",
-    header: "",
-    cell: ({ row }) => (
-      <RowActionsMenu
-        onEdit={() => console.log("Edit", row.original)}
-        onDelete={() => console.log("Delete", row.original)}
-      />
-    ),
-  }),
-];
+      ),
+    }),
+    columnHelper.display({
+      id: "actions",
+      header: "",
+      cell: ({ row }) => (
+        <RowActionsMenu
+          onEdit={() => openModal(row.original)}
+          onDelete={() => deleteApplication(row.original.id)}
+        />
+      ),
+    }),
+  ];
+}
 
 // ---------- Component ----------
 
 export const JobApplicationsTable = () => {
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const { applications, deleteApplication, openModal } = useApplication();
+
+  const columns = buildColumns(deleteApplication, openModal);
 
   const table = useReactTable({
-    data,
+    data: applications as JobApplication[],
     columns,
     state: { globalFilter, columnFilters },
     onGlobalFilterChange: setGlobalFilter,
     onColumnFiltersChange: setColumnFilters,
     globalFilterFn: (row, _columnId, filterValue) => {
       const search = String(filterValue).toLowerCase();
-      const { company, position, category } = row.original;
+      const { companyName, positionTitle, jobCategory } = row.original;
       return (
-        company.toLowerCase().includes(search) ||
-        position.toLowerCase().includes(search) ||
-        category.toLowerCase().includes(search)
+        companyName.toLowerCase().includes(search) ||
+        positionTitle.toLowerCase().includes(search) ||
+        jobCategory.toLowerCase().includes(search)
       );
     },
     getCoreRowModel: getCoreRowModel(),
@@ -479,6 +440,7 @@ export const JobApplicationsTable = () => {
           </tbody>
         </table>
       </div>
+      <AddApplicationModal />
     </div>
   );
 };
