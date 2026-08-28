@@ -78,6 +78,16 @@ export const AddApplicationModal = () => {
       addApplication(payload);
     }
     closeModal();
+    setCompanyName("");
+    setPositionTitle("");
+    setJobCategory("");
+    setLocation("");
+    setApplicationDate("");
+    setStatus("");
+    setPriority("");
+    setApplicationMethod("");
+    setSalaryRange("");
+    setInterviewDate("");
   };
 
   return (

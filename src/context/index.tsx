@@ -2,9 +2,11 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
+import type { cardProps } from "../data/cardData";
 
 // 1. Types
 export interface IApplicationProps {
@@ -30,12 +32,13 @@ interface ApplicationContextType {
   closeModal: () => void;
   isOpenModal: boolean;
   editingApplication: IApplicationProps | null;
+  applicationStats: cardProps[];
+  deletedCount: number;
 }
 
 const ApplicationContext = createContext<ApplicationContextType | undefined>(
   undefined,
 );
-
 export const StateProvider = ({ children }: { children: ReactNode }) => {
   const [applications, setApplications] = useState<IApplicationProps[]>(() => {
     const storedApplications = localStorage.getItem("applications");
@@ -69,14 +72,22 @@ export const StateProvider = ({ children }: { children: ReactNode }) => {
       );
     });
   };
+  const [deletedCount, setDeletedCount] = useState<number>(() => {
+    const stored = localStorage.getItem("deletedCount");
+    return stored ? Number(stored) : 0;
+  });
+
+  useEffect(() => {
+    localStorage.setItem("deletedCount", String(deletedCount));
+  }, [deletedCount]);
 
   const deleteApplication = (id: string) => {
     setApplications((prev) => {
       return prev.filter((item) => item.id !== id);
     });
+    setDeletedCount(deletedCount + 1);
   };
 
-  // Called with an application -> edit mode. Called with nothing -> add mode.
   const openModal = (application?: IApplicationProps) => {
     setEditingApplication(application ?? null);
     setIsOpenModal(true);
@@ -87,6 +98,28 @@ export const StateProvider = ({ children }: { children: ReactNode }) => {
     setEditingApplication(null);
   };
 
+  const applicationStats = useMemo<cardProps[]>(() => {
+    return [
+      { status: "Total Applications", value: applications.length },
+      {
+        status: "Applied",
+        value: applications.filter((item) => item.status === "Applied").length,
+      },
+      {
+        status: "Interviews",
+        value: applications.filter((item) => item.status === "Interviews")
+          .length,
+      },
+      {
+        status: "Offers",
+        value: applications.filter((item) => item.status === "Offers").length,
+      },
+      {
+        status: "Rejected",
+        value: applications.filter((item) => item.status === "Rejected").length,
+      },
+    ];
+  }, [applications]);
   return (
     <ApplicationContext.Provider
       value={{
@@ -98,6 +131,8 @@ export const StateProvider = ({ children }: { children: ReactNode }) => {
         closeModal,
         isOpenModal,
         editingApplication,
+        applicationStats,
+        deletedCount,
       }}
     >
       {children}
